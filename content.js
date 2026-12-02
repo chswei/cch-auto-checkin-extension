@@ -128,7 +128,7 @@ class AutoPunchInHandler {
                 }
                 
                 if (day < endDay && this.checkRunning()) {
-                    await this.sleep(500);
+                    await this.sleep(100);
                 }
             }
             
@@ -158,31 +158,25 @@ class AutoPunchInHandler {
             if (!this.checkRunning()) return;
             
             try {
-                const editButton = await this.findEditButtonByDate(date);
-                if (!editButton) {
-                    if (!this.checkRunning()) return;
-                    throw new Error(`找不到 ${date} 號的編輯按鈕`);
-                }
-                
-                if (!this.checkRunning()) return;
-                
-                editButton.click();
-                
-                const dialog = await this.waitForDialogWithValidation(5000);
+                const rowBefore = this.getRowText(date);
+                const dialog = await this.openDialogForDate(date);
                 if (!dialog) {
                     if (!this.checkRunning()) return;
                     throw new Error('打卡對話框未出現或驗證失敗');
                 }
-                
+
                 if (!this.checkRunning()) return;
-                
+
                 // 尋找並點擊刪除按鈕
                 await this.clickDeleteButton(dialog);
-                
+
                 if (!this.checkRunning()) return;
-                
+
                 await this.waitForDialogCloseWithValidation();
-                
+
+                // 等待該日資料列更新（表格重新載入），最多 500ms
+                await this.waitForRowUpdate(date, rowBefore, 500);
+
                 return; // 成功完成
                 
             } catch (error) {
@@ -298,7 +292,7 @@ class AutoPunchInHandler {
                 }
                 
                 if (i < this.workDays.length - 1 && this.checkRunning()) {
-                    await this.sleep(800);
+                    await this.sleep(100);
                 }
             }
             
@@ -345,7 +339,7 @@ class AutoPunchInHandler {
                 }
                 
                 if (day < endDay && this.checkRunning()) {
-                    await this.sleep(500);
+                    await this.sleep(100);
                 }
             }
             
@@ -398,7 +392,7 @@ class AutoPunchInHandler {
                 }
                 
                 if (i < this.workDays.length - 1 && this.checkRunning()) {
-                    await this.sleep(800);
+                    await this.sleep(100);
                 }
             }
             
@@ -429,17 +423,8 @@ class AutoPunchInHandler {
             if (!this.checkRunning()) return;
             
             try {
-                const editButton = await this.findEditButtonByDate(workDay.date);
-                if (!editButton) {
-                    if (!this.checkRunning()) return;
-                    throw new Error(`找不到 ${workDay.date} 號的編輯按鈕`);
-                }
-                
-                if (!this.checkRunning()) return;
-                
-                editButton.click();
-                
-                const dialog = await this.waitForDialogWithValidation(5000);
+                const rowBefore = this.getRowText(workDay.date);
+                const dialog = await this.openDialogForDate(workDay.date);
                 if (!dialog) {
                     if (!this.checkRunning()) return;
                     throw new Error('打卡對話框未出現或驗證失敗');
@@ -453,7 +438,10 @@ class AutoPunchInHandler {
                 
                 await this.submitForm(dialog);
                 await this.waitForDialogCloseWithValidation();
-                
+
+                // 等待該日資料列顯示新紀錄（表格重新載入），最多 800ms
+                await this.waitForRowUpdate(workDay.date, rowBefore, 800);
+
                 return; // 成功完成
                 
             } catch (error) {
@@ -472,6 +460,61 @@ class AutoPunchInHandler {
         }
     }
     
+    // 根據日期 cell 內容比對，避免依賴 nth-child 位置
+    // mat-cell[1] 的格式為 "MM/DD"，例如 "03/01"
+    findRowByDate(date) {
+        for (const row of document.querySelectorAll('mat-row')) {
+            const dateCell = row.querySelectorAll('mat-cell')[1];
+            if (dateCell) {
+                const match = dateCell.textContent.trim().match(/^(\d{2})\/(\d{2})$/);
+                if (match && parseInt(match[2], 10) === date) {
+                    return row;
+                }
+            }
+        }
+        return null;
+    }
+
+    getRowText(date) {
+        const row = this.findRowByDate(date);
+        return row ? row.textContent : null;
+    }
+
+    // 送出後等待該日資料列內容改變（代表表格已重新載入），取代固定延遲
+    async waitForRowUpdate(date, rowBefore, timeout) {
+        if (rowBefore === null) {
+            await this.sleep(timeout);
+            return false;
+        }
+        return this.waitForCondition(() => {
+            const text = this.getRowText(date);
+            return text !== null && text !== rowBefore;
+        }, timeout, 30);
+    }
+
+    // 點擊編輯按鈕開啟對話框；若 1.5 秒內沒反應（例如表格剛重新渲染、按鈕已失效），重新查找按鈕再點一次
+    async openDialogForDate(date) {
+        for (let attempt = 0; attempt < 2; attempt++) {
+            if (!this.checkRunning()) return null;
+
+            // 對話框已出現只是資料還在載入（實測對話框約 20–40ms 就會建立），繼續等而不要重複點擊
+            if (attempt > 0 && document.querySelector('[role="dialog"]')) {
+                return await this.waitForDialogWithValidation(3500);
+            }
+
+            const editButton = await this.findEditButtonByDate(date);
+            if (!editButton) {
+                throw new Error(`找不到 ${date} 號的編輯按鈕`);
+            }
+
+            editButton.click();
+
+            const dialog = await this.waitForDialogWithValidation(attempt === 0 ? 1500 : 3500);
+            if (dialog) return dialog;
+        }
+        return null;
+    }
+
     async findEditButtonByDate(date) {
         try {
             // 智能等待Angular Material表格載入完成
@@ -483,23 +526,8 @@ class AutoPunchInHandler {
                 throw new Error('找不到打卡記錄表格');
             }
             
-            // 根據日期 cell 內容比對，避免依賴 nth-child 位置
-            // mat-cell[1] 的格式為 "MM/DD"，例如 "03/01"
-            const allRows = document.querySelectorAll('mat-row');
-            let targetRow = null;
-            
-            for (const row of allRows) {
-                const dateCell = row.querySelectorAll('mat-cell')[1];
-                if (dateCell) {
-                    const text = dateCell.textContent.trim();
-                    const match = text.match(/^(\d{2})\/(\d{2})$/);
-                    if (match && parseInt(match[2], 10) === date) {
-                        targetRow = row;
-                        break;
-                    }
-                }
-            }
-            
+            const targetRow = this.findRowByDate(date);
+
             if (!targetRow) {
                 throw new Error(`找不到 ${date} 號的資料行`);
             }
@@ -640,7 +668,7 @@ class AutoPunchInHandler {
             this.clickDropdownTrigger(element, type);
             
             // 等待選項出現
-            const options = await this.waitForOptions(type);
+            const options = await this.waitForOptions(type, element);
             if (!options.length) {
                 throw new Error(`${fieldName}: 選項未在預期時間內出現`);
             }
@@ -683,11 +711,25 @@ class AutoPunchInHandler {
         }
     }
     
-    async waitForOptions(type) {
+    async waitForOptions(type, element = null) {
         const selectors = type === 'combobox' ? ['option'] : ['mat-option', '.mat-option', '[role="option"]'];
-        
+
         let options = [];
         const appeared = await this.waitForCondition(() => {
+            // mat-select 開啟時會以 aria-controls / aria-owns 指向自己的面板，
+            // 優先只取該面板的選項，避免抓到上一個下拉選單正在關閉中的舊選項
+            const panelId = type === 'matselect'
+                ? (element?.getAttribute('aria-controls') || element?.getAttribute('aria-owns'))
+                : null;
+            const panel = panelId ? document.getElementById(panelId.split(' ')[0]) : null;
+            if (panel) {
+                const panelOptions = panel.querySelectorAll('mat-option, [role="option"]');
+                if (panelOptions.length > 0) {
+                    options = Array.from(panelOptions);
+                    return true;
+                }
+                return false;
+            }
             for (const selector of selectors) {
                 const foundOptions = document.querySelectorAll(selector);
                 if (foundOptions.length > 0) {
@@ -696,7 +738,7 @@ class AutoPunchInHandler {
                 }
             }
             return false;
-        }, 3000, 150);
+        }, 3000, 30);
         
         return appeared ? options : [];
     }
@@ -718,149 +760,113 @@ class AutoPunchInHandler {
     
     
     async setCheckOutDate(dialog) {
-        // 找到簽退日期的日曆按鈕
+        // 找到簽退日期的日曆按鈕（簽退日期輸入框是 disabled，只能透過日曆選擇）
         const calendarButtons = dialog.querySelectorAll('button[aria-label*="Open calendar"]');
-        
-        if (calendarButtons.length >= 2) {
-            const checkOutCalendarButton = calendarButtons[1]; // 第二個是簽退日期
-            // 點擊簽退日期日曆按鈕
-            checkOutCalendarButton.click();
-            
-            // 智能等待日曆展開
-            await this.waitForCondition(() => {
-                const calendarGrid = document.querySelector('gridcell button, .mat-calendar-body');
-                return calendarGrid !== null;
-            }, 3000, 100);
-            
-            // 計算隔日日期 - 從簽到日期輸入框獲取工作日期
-            const checkinDateInput = dialog.querySelector('textbox[disabled]') || 
-                                   dialog.querySelector('input[disabled]');
-            
-            let workDateText = '';
-            if (checkinDateInput) {
-                workDateText = checkinDateInput.value || checkinDateInput.textContent || checkinDateInput.innerText || '';
-                // 從簽到日期獲取工作日期
+        if (calendarButtons.length < 2) {
+            throw new Error('找不到簽退日期日曆按鈕');
+        }
+        const calendarButton = calendarButtons[1]; // 第二個是簽退日期
+        const checkOutInput = calendarButton
+            .closest('mat-form-field, .mat-mdc-form-field, .mat-form-field')
+            ?.querySelector('input');
+
+        const workDate = this.getWorkDate(dialog);
+        const tomorrow = new Date(workDate);
+        tomorrow.setDate(tomorrow.getDate() + 1);
+
+        // 構建目標日期字符串，格式如 "2025/08/02"（與日曆按鈕 aria-label 相同）
+        const targetDateStr = this.formatDate(tomorrow);
+
+        // 已經是隔日就不用再選
+        if (checkOutInput && checkOutInput.value.trim() === targetDateStr) {
+            return;
+        }
+
+        const findTargetButton = () => document.querySelector(`mat-calendar [aria-label="${targetDateStr}"]`);
+
+        calendarButton.click();
+
+        // 等待日曆展開且開啟動畫結束（約 120ms）
+        // 動畫期間點日期雖會寫入值，但日曆會忽略關閉，導致原本每次都空等 2 秒逾時
+        await this.waitForCondition(() => {
+            const content = document.querySelector('mat-datepicker-content');
+            return content !== null &&
+                   document.querySelector('.mat-calendar-body') !== null &&
+                   !content.classList.contains('ng-animating') &&
+                   content.getAnimations({ subtree: true }).length === 0;
+        }, 3000, 20);
+
+        // 隔日在下個月，需要導航
+        if (!findTargetButton()) {
+            const nextMonthBtn = document.querySelector('button.mat-calendar-next-button');
+            if (nextMonthBtn) {
+                nextMonthBtn.click();
             }
-            
-            // 如果還是沒找到，從工作日顯示區域獲取
-            if (!workDateText) {
-                const workDayElements = dialog.querySelectorAll('generic');
-                for (const elem of workDayElements) {
-                    const text = elem.textContent || '';
-                    if (text.match(/^\d{4}-\d{2}-\d{2}$/)) {
-                        workDateText = text.replace(/-/g, '/');
-                        // 從工作日顯示區域獲取日期
-                        break;
-                    }
-                }
+            // 等待目標日期真正出現在日曆中
+            await this.waitForCondition(() => findTargetButton() !== null, 2000, 20);
+        }
+
+        const targetButton = findTargetButton();
+        if (!targetButton) {
+            this.closeDatepicker();
+            throw new Error(`找不到隔日日期按鈕: ${targetDateStr}`);
+        }
+
+        // 點擊隔日日期（動畫結束後點擊，日曆會自動關閉）
+        targetButton.click();
+
+        if (checkOutInput) {
+            const applied = await this.waitForCondition(() => checkOutInput.value.trim() === targetDateStr, 1000, 20);
+            if (!applied) {
+                this.closeDatepicker();
+                throw new Error(`簽退日期未成功設定為 ${targetDateStr}（目前為 ${checkOutInput.value}）`);
             }
-            
-            let workDate;
-            if (workDateText && workDateText.includes('/')) {
-                // 解析工作日期，格式如 "2025/08/02"
-                const dateParts = workDateText.split('/');
-                workDate = new Date(parseInt(dateParts[0]), parseInt(dateParts[1]) - 1, parseInt(dateParts[2]));
-                // 解析工作日期
-            } else {
-                // 備用方案：使用當前日期
-                workDate = new Date();
-                // 無法解析工作日期，使用當前日期
-            }
-            
-            const tomorrow = new Date(workDate);
-            tomorrow.setDate(tomorrow.getDate() + 1);
-            
-            const targetYear = tomorrow.getFullYear();
-            const targetMonth = tomorrow.getMonth() + 1; // JavaScript month is 0-based
-            const targetDate = tomorrow.getDate();
-            
-            // 構建目標日期字符串，格式如 "2025/08/02"
-            const targetDateStr = `${targetYear}/${String(targetMonth).padStart(2, '0')}/${String(targetDate).padStart(2, '0')}`;
-            // 尋找隔日日期
-            
-            // 檢查是否需要導航到下個月（當隔日是下個月第一天時）
-            const workMonth = workDate.getMonth();
-            const targetMonthIndex = tomorrow.getMonth();
-            
-            if (targetMonthIndex !== workMonth) {
-                // 隔日在下個月，需要導航
-                
-                // 查找並點擊"下個月"按鈕
-                const nextMonthBtn = document.querySelector('button[aria-label*="Next month"], .mat-calendar-next-button') ||
-                                   document.querySelector('button[title*="Next"], button[title*="下個月"]');
-                if (nextMonthBtn) {
-                    // 點擊下個月按鈕
-                    nextMonthBtn.click();
-                    // 智能等待日曆更新到下個月
-                    await this.waitForCondition(() => {
-                        const dateButtons = document.querySelectorAll(`button[aria-label*="${targetYear}/"]`);
-                        return dateButtons.length > 0;
-                    }, 2000, 100);
-                } else {
-                    // 找不到下個月按鈕，嘗試其他方法
-                    // 嘗試其他可能的選擇器
-                    const possibleNextBtns = document.querySelectorAll('button');
-                    for (const btn of possibleNextBtns) {
-                        const btnText = (btn.textContent || '').toLowerCase();
-                        const ariaLabel = (btn.getAttribute('aria-label') || '').toLowerCase();
-                        const title = (btn.getAttribute('title') || '').toLowerCase();
-                        
-                        if (btnText.includes('next') || ariaLabel.includes('next') || title.includes('next') ||
-                            btnText.includes('下') || ariaLabel.includes('下') || 
-                            btn.querySelector('mat-icon, [class*="arrow"], [class*="chevron"]')) {
-                            // 嘗試點擊可能的下個月按鈕
-                            btn.click();
-                            // 等待日曆更新到目標月
-                            await this.waitForCondition(() => {
-                                const dateButtons = document.querySelectorAll(`button[aria-label*="${targetYear}/"]`);
-                                return dateButtons.length > 0;
-                            }, 2000, 100);
-                            break;
-                        }
-                    }
-                }
-            }
-            
-            // 查找對應的日期按鈕（使用 aria-label）
-            const dateButtons = document.querySelectorAll(`button[aria-label*="${targetYear}/"]`);
-            let targetButton = null;
-            
-            for (const btn of dateButtons) {
-                if (btn.getAttribute('aria-label') === targetDateStr) {
-                    targetButton = btn;
+        }
+
+        // 等待日曆自動關閉；若仍未關閉則以 Escape 強制關閉
+        const closed = await this.waitForCondition(() => !document.querySelector('mat-calendar'), 500, 20);
+        if (!closed) {
+            this.closeDatepicker();
+            await this.waitForCondition(() => !document.querySelector('mat-calendar'), 1000, 20);
+        }
+    }
+
+    closeDatepicker() {
+        const content = document.querySelector('mat-datepicker-content');
+        if (content) {
+            content.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', code: 'Escape', keyCode: 27, bubbles: true }));
+        }
+    }
+
+    formatDate(date) {
+        return `${date.getFullYear()}/${String(date.getMonth() + 1).padStart(2, '0')}/${String(date.getDate()).padStart(2, '0')}`;
+    }
+
+    // 從簽到日期輸入框獲取工作日期
+    getWorkDate(dialog) {
+        const checkinDateInput = dialog.querySelector('input[disabled]');
+        let workDateText = checkinDateInput ? (checkinDateInput.value || '').trim() : '';
+
+        // 如果沒找到，從工作日顯示區域獲取
+        if (!workDateText) {
+            for (const elem of dialog.querySelectorAll('*')) {
+                if (elem.children.length) continue;
+                const text = (elem.textContent || '').trim();
+                if (/^\d{4}-\d{2}-\d{2}$/.test(text)) {
+                    workDateText = text.replace(/-/g, '/');
                     break;
                 }
             }
-            
-            if (!targetButton) {
-                // 備用方法：查找包含目標日期數字的按鈕
-                const allButtons = document.querySelectorAll('gridcell button');
-                for (const btn of allButtons) {
-                    const btnText = btn.textContent.trim();
-                    if (btnText === String(targetDate)) {
-                        targetButton = btn;
-                        break;
-                    }
-                }
-            }
-            
-            if (targetButton) {
-                // 點擊隔日日期
-                targetButton.click();
-                // 等待日曆關閉
-                await this.waitForCondition(() => {
-                    return !document.querySelector('mat-calendar');
-                }, 2000, 50);
-            } else {
-                throw new Error(`找不到隔日日期按鈕: ${targetDate}`);
-            }
-        } else {
-            throw new Error('找不到簽退日期日曆按鈕');
         }
+
+        if (workDateText && workDateText.includes('/')) {
+            const [y, m, d] = workDateText.split('/').map(n => parseInt(n, 10));
+            return new Date(y, m - 1, d);
+        }
+        // 備用方案：使用當前日期
+        return new Date();
     }
-    
-    
-    
+
     async waitForDialogWithValidation(timeout = 5000) {
         const startTime = Date.now();
         const dialogSelectors = ['[role="dialog"]', '.mat-dialog-container', '.modal-dialog', '[aria-modal="true"]'];
@@ -883,9 +889,9 @@ class AutoPunchInHandler {
                     }
                 }
             }
-            await this.sleep(200);
+            await this.sleep(50);
         }
-        
+
         return null;
     }
     
@@ -968,7 +974,7 @@ class AutoPunchInHandler {
             }
             
             // 點擊對話框內的送出按鈕提交打卡資料
-            submitButton.click();
+            this.clickSkippingDebounce(submitButton);
             
         } catch (error) {
             this.logMessage(`提交表單失敗: ${error.message}`, 'error');
@@ -978,6 +984,21 @@ class AutoPunchInHandler {
     
     
     
+    /**
+     * 網站按鈕若帶 TlDebounceClick（點擊後延遲 1.5 秒才執行），交由頁面環境的 dialog-override.js 代為點擊並略過延遲。
+     * dispatchEvent 為同步執行，若頁面腳本未處理（未設定標記）則退回一般點擊。
+     */
+    clickSkippingDebounce(button) {
+        if (button.hasAttribute('tldebounceclick')) {
+            button.removeAttribute('data-cch-fast-clicked');
+            button.dispatchEvent(new CustomEvent('cch-autofill-fast-click', { bubbles: true }));
+            if (button.getAttribute('data-cch-fast-clicked') === '1') {
+                return;
+            }
+        }
+        button.click();
+    }
+
     sleep(ms) {
         return new Promise(resolve => setTimeout(resolve, ms));
     }
