@@ -351,7 +351,7 @@ class PopupController {
 
         const hint = document.createElement('div');
         hint.className = 'holiday-notice-hint';
-        hint.textContent = '系統不會自動跳過公休日，請在左側標記為「請假」；若當天值班請標記「值班」。';
+        hint.textContent = '請在左側標記為「請假」；若當天值班請標記「值班」。';
         notice.appendChild(hint);
 
         notice.style.display = 'block';
