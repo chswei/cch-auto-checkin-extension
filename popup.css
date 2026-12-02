@@ -55,62 +55,65 @@ header h1 {
     opacity: 0.9;
 }
 
-/* 主要內容 */
-main {
-    padding: 12px 17px 17px 12px;
+/* 主要內容：2×2 grid
+   第一列：模式選擇器 | 月份選擇器
+   第二列：日曆       | 側欄（上緣、下緣與日曆對齊） */
+main.layout {
     flex: 1;
-    box-sizing: border-box;
-    overflow: hidden;
+    min-height: 0;
+    padding: 12px 16px 16px;
+    display: grid;
+    grid-template-columns: 376px 1fr;
+    grid-template-rows: 48px auto;
+    column-gap: 16px;
+    row-gap: 10px;
+    align-content: start;
 }
 
-/* 橫向布局 */
-.horizontal-layout {
+/* 模式選擇器 */
+.mode-selector {
     display: flex;
-    gap: 12px;
-    height: 100%;
-}
-
-.left-panel {
-    width: 400px;
-    display: flex;
-    flex-direction: column;
     gap: 8px;
-    height: 100%;
+    height: 48px;
 }
 
-.right-panel {
-    width: 200px;
-    position: relative;
-    height: 100%;
+.mode-btn {
+    flex: 1;
     display: flex;
-    flex-direction: column;
-    align-items: stretch;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    height: 100%;
+    padding: 0 12px;
+    border: 2px solid #e0e0e0;
+    border-radius: 6px;
+    background: white;
+    cursor: pointer;
+    font-size: 13px;
+    font-weight: bold;
+    transition: all 0.2s;
+}
+
+.mode-btn:hover {
+    border-color: #ccc;
+}
+
+.mode-btn.active {
+    border-color: #4CAF50;
+    background: #f8fff8;
+    color: #4CAF50;
 }
 
 /* 月份選擇器 */
 .month-selector {
     display: flex;
     align-items: center;
-    justify-content: center;
-    min-height: 52px;
-    margin-bottom: 8px;
-    margin-top: 4px;
-    position: relative;
-    z-index: 20;
-}
-
-/* 右側內容包裝器 */
-.right-content-wrapper {
-    display: flex;
-    flex-direction: column;
-    flex: 1;
     justify-content: space-between;
-    align-items: stretch;
-    margin-top: 8px;
-    margin-bottom: 4px;
+    height: 48px;
 }
 
 .month-btn {
+    flex-shrink: 0;
     background: #f0f0f0;
     border: none;
     width: 32px;
@@ -127,57 +130,37 @@ main {
 }
 
 #currentMonth {
-    margin: 0 20px;
     font-size: 16px;
     font-weight: bold;
 }
 
-/* 模式選擇器 */
-.mode-selector {
+/* 側欄：資訊區靠上、操作區靠下 */
+.side-panel {
     display: flex;
-    gap: 8px;
-    margin-bottom: 8px;
-    margin-top: 4px;
-    min-height: 52px;
-    align-items: center;
+    flex-direction: column;
     justify-content: space-between;
-    width: 357px;
-    margin-left: auto;
-    margin-right: auto;
+    gap: 10px;
+    min-height: 0;
+    /* 不讓側欄內容撐高第二列，高度完全跟隨日曆 */
+    contain: size;
 }
 
-.mode-btn {
+.info-group,
+.action-group {
     display: flex;
-    align-items: center;
-    padding: 12px 15px;
-    border: 2px solid #e0e0e0;
-    border-radius: 6px;
-    background: white;
-    cursor: pointer;
-    font-size: 13px;
-    font-weight: bold;
-    transition: all 0.2s;
-    gap: 6px;
-    flex: 1;
-    justify-content: center;
-    min-height: 48px;
-    box-sizing: border-box;
+    flex-direction: column;
+    gap: 8px;
 }
 
-.mode-btn:hover {
-    border-color: #ccc;
-}
-
-.mode-btn.active {
-    border-color: #4CAF50;
-    background: #f8fff8;
-    color: #4CAF50;
+.info-group {
+    min-height: 0;
+    overflow-y: auto;
+    scrollbar-width: thin;
 }
 
 /* 日曆容器 */
 .calendar-container {
-    margin-bottom: 8px;
-    flex: 0 0 auto;
+    min-width: 0;
 }
 
 .indicator {
@@ -206,7 +189,6 @@ main {
     overflow: hidden;
     box-shadow: 0 2px 8px rgba(0,0,0,0.05);
     width: fit-content;
-    margin: 0 auto;
 }
 
 .calendar-header {
@@ -312,7 +294,6 @@ main {
     border-left: 4px solid #D32F2F;
     border-radius: 6px;
     padding: 8px 10px;
-    margin-bottom: 8px;
     font-size: 12px;
     line-height: 1.5;
     color: #5f2120;
@@ -418,36 +399,50 @@ main {
 
 
 
-/* 延長工時顯示 */
+/* 延長工時顯示：標籤靠左、數值靠右 */
 .overtime-info {
-    text-align: center;
-    padding: 10px 12px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    height: 44px;
+    padding: 0 12px;
     background: linear-gradient(135deg, #e8f5e9 0%, #c8e6c9 100%);
-    border-radius: 8px;
     border: 1px solid #a5d6a7;
-    box-shadow: 0 2px 4px rgba(76, 175, 80, 0.15);
-    font-size: 14px;
+    border-radius: 6px;
+    flex-shrink: 0;
+}
+
+.overtime-label {
+    font-size: 13px;
     font-weight: 500;
-    color: #1b5e20;
-    margin-bottom: 16px;
+    color: #2e5e30;
+}
+
+.overtime-value {
+    display: flex;
+    align-items: baseline;
+    gap: 4px;
 }
 
 .overtime-hours {
+    font-size: 20px;
     font-weight: bold;
     color: #2e7d32;
-    font-size: 18px;
-    margin: 0 4px;
 }
 
-.overtime-text {
-    color: #6c757d;
+.overtime-unit {
+    font-size: 12px;
+    color: #4f7a51;
 }
 
-/* 底部控制區 */
-.bottom-controls {
-    display: flex;
-    flex-direction: column;
-    gap: 12px;
+/* 頁面警告（非彰基打卡頁面時） */
+.page-warning {
+    background: #fff3cd;
+    border: 1px solid #ffe08a;
+    border-radius: 6px;
+    padding: 8px 10px;
+    font-size: 12px;
+    color: #856404;
     flex-shrink: 0;
 }
 
@@ -455,12 +450,13 @@ main {
 .controls {
     display: flex;
     flex-direction: column;
-    gap: 8px;
+    gap: 6px;
 }
 
 .btn {
-    flex: 1;
-    padding: 10px 16px;
+    flex-shrink: 0;
+    height: 34px;
+    padding: 0 16px;
     border: none;
     border-radius: 6px;
     font-size: 14px;
@@ -513,49 +509,32 @@ main {
 }
 
 .btn-warning {
-    background: linear-gradient(135deg, #ff9800 0%, #f57c00 100%);
-    color: white;
-    font-weight: 500;
+    background: white;
+    color: #e65100;
+    border: 1.5px solid #ffb74d;
 }
 
 .btn-warning:hover:not(:disabled) {
-    background: linear-gradient(135deg, #f57c00 0%, #e65100 100%);
-}
-
-.btn-warning:disabled {
-    background: #ffcc80;
-    cursor: not-allowed;
-    opacity: 0.6;
-    transform: none;
+    background: #fff3e0;
+    border-color: #f57c00;
 }
 
 /* 進度顯示 */
 .progress-section {
     display: flex;
     flex-direction: column;
+    gap: 6px;
     background: #f8f9fa;
-    border-radius: 6px;
-    padding: 12px;
     border: 1px solid #e0e0e0;
-    flex-shrink: 0;
-    gap: 12px;
-}
-
-.progress-header {
-    display: flex;
-    flex-direction: column;
-    gap: 8px;
-}
-
-.progress-header h3 {
-    margin: 0;
+    border-radius: 6px;
+    padding: 8px 12px 10px;
 }
 
 .progress-bar {
     width: 100%;
-    height: 8px;
+    height: 6px;
     background: #f0f0f0;
-    border-radius: 4px;
+    border-radius: 3px;
     overflow: hidden;
 }
 

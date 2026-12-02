@@ -607,19 +607,10 @@ class PopupController {
     
     showWarning(message) {
         const warning = document.createElement('div');
-        warning.style.cssText = `
-            background: #fff3cd;
-            border: 1px solid #ffeaa7;
-            color: #856404;
-            padding: 10px;
-            border-radius: 4px;
-            margin-bottom: 10px;
-            font-size: 13px;
-            text-align: center;
-        `;
+        warning.className = 'page-warning';
         warning.textContent = message;
-        
-        document.querySelector('main').insertBefore(warning, document.querySelector('.month-selector'));
+
+        document.getElementById('infoGroup').appendChild(warning);
     }
     
     async startAutofill() {

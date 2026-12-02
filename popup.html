@@ -13,74 +13,68 @@
             <p class="subtitle">請選擇值班日、請假日與加班日</p>
         </header>
 
-        <main>
-            <div class="horizontal-layout">
-                <!-- 左側控制區 -->
-                <div class="left-panel">
-                    <!-- 模式選擇器 -->
-                    <div class="mode-selector">
-                        <button id="onCallMode" class="mode-btn active" data-mode="oncall">
-                            <span class="indicator on-call"></span>
-                            值班
-                        </button>
-                        <button id="leaveMode" class="mode-btn" data-mode="leave">
-                            <span class="indicator leave"></span>
-                            請假
-                        </button>
-                        <button id="overtimeMode" class="mode-btn" data-mode="overtime">
-                            <span class="indicator overtime"></span>
-                            加班
-                        </button>
+        <main class="layout">
+            <!-- 第一列左：模式選擇器 -->
+            <div class="mode-selector">
+                <button id="onCallMode" class="mode-btn active" data-mode="oncall">
+                    <span class="indicator on-call"></span>
+                    值班
+                </button>
+                <button id="leaveMode" class="mode-btn" data-mode="leave">
+                    <span class="indicator leave"></span>
+                    請假
+                </button>
+                <button id="overtimeMode" class="mode-btn" data-mode="overtime">
+                    <span class="indicator overtime"></span>
+                    加班
+                </button>
+            </div>
+
+            <!-- 第一列右：月份選擇 -->
+            <div class="month-selector">
+                <button id="prevMonth" class="month-btn" aria-label="上個月">&lt;</button>
+                <h2 id="currentMonth">2025年8月</h2>
+                <button id="nextMonth" class="month-btn" aria-label="下個月">&gt;</button>
+            </div>
+
+            <!-- 第二列左：統一日曆區域 -->
+            <div class="calendar-container">
+                <div id="unifiedCalendar" class="calendar"></div>
+            </div>
+
+            <!-- 第二列右：側欄（上方資訊、下方操作），上下緣與日曆對齊 -->
+            <div class="side-panel">
+                <!-- 資訊區 -->
+                <div id="infoGroup" class="info-group">
+                    <!-- 延長工時顯示 -->
+                    <div id="overtimeInfo" class="overtime-info">
+                        <span class="overtime-label">延長總工時</span>
+                        <span class="overtime-value">
+                            <span id="totalOvertimeHours" class="overtime-hours">0</span>
+                            <span class="overtime-unit">小時</span>
+                        </span>
                     </div>
 
-                    <!-- 統一日曆區域 -->
-                    <div class="calendar-container">
-                        <div id="unifiedCalendar" class="calendar"></div>
-                    </div>
-
+                    <!-- 彰基公休日提醒 -->
+                    <div id="holidayNotice" class="holiday-notice" style="display: none;"></div>
                 </div>
 
-                <!-- 右側控制區 -->
-                <div class="right-panel">
-                    <!-- 月份選擇 -->
-                    <div class="month-selector">
-                        <button id="prevMonth" class="month-btn">&lt;</button>
-                        <h2 id="currentMonth">2025年8月</h2>
-                        <button id="nextMonth" class="month-btn">&gt;</button>
+                <!-- 操作區 -->
+                <div class="action-group">
+                    <!-- 執行進度 -->
+                    <div id="progressSection" class="progress-section">
+                        <div id="progressText" class="progress-text">執行進度</div>
+                        <div class="progress-bar">
+                            <div id="progressFill" class="progress-fill"></div>
+                        </div>
+                        <button id="stopProcess" class="btn btn-danger" style="display: none;">停止執行</button>
                     </div>
 
-                    <!-- 內容包裝器 -->
-                    <div class="right-content-wrapper">
-                        <!-- 彰基公休日提醒 -->
-                        <div id="holidayNotice" class="holiday-notice" style="display: none;"></div>
-
-                        <!-- 執行進度 -->
-                        <div id="progressSection" class="progress-section">
-                            <div class="progress-header">
-                                <div id="progressText" class="progress-text">執行進度</div>
-                                <div class="progress-bar">
-                                    <div id="progressFill" class="progress-fill"></div>
-                                </div>
-                            </div>
-                            <button id="stopProcess" class="btn btn-danger" style="display: none;">停止執行</button>
-                        </div>
-
-                        <!-- 底部控制區 -->
-                        <div class="bottom-controls">
-                            <!-- 延長工時顯示 -->
-                            <div id="overtimeInfo" class="overtime-info">
-                                <span class="overtime-text">延長總工時共</span>
-                                <span id="totalOvertimeHours" class="overtime-hours">0</span>
-                                <span class="overtime-text">小時</span>
-                            </div>
-
-                            <!-- 控制按鈕 -->
-                            <div class="controls">
-                                <button id="clearAll" class="btn btn-secondary">清除左側選擇</button>
-                                <button id="removeAllRecords" class="btn btn-warning">移除所有打卡</button>
-                                <button id="startAutofill" class="btn btn-primary">開始自動打卡</button>
-                            </div>
-                        </div>
+                    <!-- 控制按鈕 -->
+                    <div class="controls">
+                        <button id="clearAll" class="btn btn-secondary">清除左側選擇</button>
+                        <button id="removeAllRecords" class="btn btn-warning">移除所有打卡</button>
+                        <button id="startAutofill" class="btn btn-primary">開始自動打卡</button>
                     </div>
                 </div>
             </div>
