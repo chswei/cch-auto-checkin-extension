@@ -87,7 +87,8 @@ class ScheduleRules {
         C02: { name: 'C02：8-17半(無休)', startTime: '08:00', endTime: '17:30' },
         W02: { name: 'W02：六8-12', startTime: '08:00', endTime: '12:00' },
         DW2: { name: 'DW2：平值8-隔日12', startTime: '08:00', endTime: '12:00', isOvernight: true },
-        DW6: { name: 'DW6：假8-隔日12', startTime: '08:00', endTime: '12:00', isOvernight: true }
+        DW6: { name: 'DW6：假8-隔日12', startTime: '08:00', endTime: '12:00', isOvernight: true },
+        DW4: { name: 'DW4：六8-隔日8', startTime: '08:00', endTime: '08:00', isOvernight: true }
     };
     
     // 根據日期和類型決定班別
@@ -96,7 +97,11 @@ class ScheduleRules {
         
         const dayOfWeek = DateUtils.getDayOfWeek(year, month, date);
         
-        if (isOnCall) return dayOfWeek === 0 ? 'DW6' : 'DW2';
+        if (isOnCall) {
+            if (dayOfWeek === 0) return 'DW6'; // 週日值班
+            if (dayOfWeek === 6) return 'DW4'; // 週六值班
+            return 'DW2';                      // 平日值班
+        }
         
         if (dayOfWeek >= 1 && dayOfWeek <= 5) return 'C02';
         if (dayOfWeek === 6) return 'W02';
