@@ -283,6 +283,55 @@ main {
     color: #666;
 }
 
+/* 彰基公休日：紅字 + 左上角小紅點 */
+.day-cell.holiday {
+    color: #D32F2F;
+    font-weight: bold;
+}
+
+.day-cell.holiday::before {
+    content: "";
+    position: absolute;
+    top: 4px;
+    left: 4px;
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: #D32F2F;
+}
+
+.day-cell.holiday.selected-oncall::before,
+.day-cell.holiday.selected-leave::before {
+    background: white;
+}
+
+/* 公休日提醒 */
+.holiday-notice {
+    background: #fff4f4;
+    border: 1px solid #f5c2c2;
+    border-left: 4px solid #D32F2F;
+    border-radius: 6px;
+    padding: 8px 10px;
+    margin-bottom: 8px;
+    font-size: 12px;
+    line-height: 1.5;
+    color: #5f2120;
+}
+
+.holiday-notice .holiday-notice-title {
+    font-weight: bold;
+    color: #D32F2F;
+    margin-bottom: 2px;
+}
+
+.holiday-notice .holiday-notice-list {
+    margin: 2px 0 4px 0;
+}
+
+.holiday-notice .holiday-notice-hint {
+    color: #7a4a4a;
+}
+
 .day-cell.selected-oncall,
 .day-cell.selected-leave,
 .day-cell.selected-overtime {

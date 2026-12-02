@@ -2,6 +2,44 @@
 // 處理日期計算、排班邏輯和班別規則
 
 /**
+ * 彰基院內公休日（依院內假日公告，只列「公休」欄有記號的日期）
+ * 來源：virtual-r3/2026國定假日.md、2027國定假日.md；每年需手動更新
+ * 格式：YYYY/M/D（與 DateUtils.formatDate 相同）
+ */
+const CCH_HOLIDAYS = {
+    // 2026
+    '2026/1/1': '元旦',
+    '2026/2/15': '小年夜',
+    '2026/2/16': '農曆除夕',
+    '2026/2/17': '大年初一',
+    '2026/2/18': '大年初二',
+    '2026/2/19': '大年初三',
+    '2026/2/28': '和平紀念日',
+    '2026/4/4': '兒童節',
+    '2026/4/5': '民族掃墓節',
+    '2026/6/19': '端午節',
+    '2026/9/25': '中秋節',
+    '2026/9/28': '教師節',
+    '2026/10/10': '國慶日',
+    '2026/10/25': '古寧頭大捷紀念日',
+    '2026/12/25': '聖誕節',
+    // 2027
+    '2027/1/1': '元旦',
+    '2027/2/4': '小年夜',
+    '2027/2/5': '農曆除夕',
+    '2027/2/6': '大年初一',
+    '2027/2/7': '大年初二',
+    '2027/2/8': '大年初三',
+    '2027/2/28': '和平紀念日',
+    '2027/4/4': '兒童節',
+    '2027/4/5': '民族掃墓節',
+    '2027/6/9': '端午節',
+    '2027/9/15': '中秋節',
+    '2027/10/10': '國慶日',
+    '2027/12/25': '聖誕節'
+};
+
+/**
  * 日期工具函數
  */
 class DateUtils {
@@ -76,6 +114,30 @@ class DateUtils {
         const dayOfWeek = this.getDayOfWeek(year, month, date);
         return dayOfWeek === 0 || dayOfWeek === 6; // 週日或週六
     }
+
+    // 取得彰基公休日名稱，非公休日回傳 null（date 可超出當月範圍，會自動換算）
+    static getHolidayName(year, month, date) {
+        const d = new Date(year, month, date);
+        return CCH_HOLIDAYS[this.formatDate(d.getFullYear(), d.getMonth(), d.getDate())] || null;
+    }
+
+    static isHoliday(year, month, date) {
+        return this.getHolidayName(year, month, date) !== null;
+    }
+
+    // 取得指定月份中需要使用者處理的公休日（週一～週六；週日本來就不排班）
+    static getWorkdayHolidaysInMonth(year, month) {
+        const daysInMonth = new Date(year, month + 1, 0).getDate();
+        const result = [];
+        for (let date = 1; date <= daysInMonth; date++) {
+            const name = this.getHolidayName(year, month, date);
+            const dayOfWeek = this.getDayOfWeek(year, month, date);
+            if (name && dayOfWeek !== 0) {
+                result.push({ date, dayOfWeek, name });
+            }
+        }
+        return result;
+    }
 }
 
 /**
@@ -88,6 +150,7 @@ class ScheduleRules {
         W02: { name: 'W02：六8-12', startTime: '08:00', endTime: '12:00' },
         DW2: { name: 'DW2：平值8-隔日12', startTime: '08:00', endTime: '12:00', isOvernight: true },
         DW6: { name: 'DW6：假8-隔日12', startTime: '08:00', endTime: '12:00', isOvernight: true },
+        DW2H: { name: 'DW2H：平值8-隔日8(次日公休)', startTime: '08:00', endTime: '08:00', isOvernight: true },
         DW4: { name: 'DW4：六8-隔日8', startTime: '08:00', endTime: '08:00', isOvernight: true }
     };
     
@@ -98,8 +161,13 @@ class ScheduleRules {
         const dayOfWeek = DateUtils.getDayOfWeek(year, month, date);
         
         if (isOnCall) {
-            if (dayOfWeek === 0) return 'DW6'; // 週日值班
+            if (dayOfWeek === 0) {
+                // 週日值班：隔天公休則值 24h 到隔日 8 點（借用 DW4），否則 DW6
+                return DateUtils.isHoliday(year, month, date + 1) ? 'DW4' : 'DW6';
+            }
             if (dayOfWeek === 6) return 'DW4'; // 週六值班
+            if (DateUtils.isHoliday(year, month, date + 1)) return 'DW2H'; // 平日值班且隔天公休（含連假中間，值 24h 到隔日 8 點）
+            if (DateUtils.isHoliday(year, month, date)) return 'DW6';     // 平日公休日值班、隔天要上班（假日班到隔日 12 點）
             return 'DW2';                      // 平日值班
         }
         
@@ -237,5 +305,5 @@ const WEEKDAYS_SHORT = ['日', '一', '二', '三', '四', '五', '六'];
 
 // 導出所有工具類
 if (typeof module !== 'undefined' && module.exports) {
-    module.exports = { DateUtils, ScheduleRules, ScheduleGenerator, WEEKDAYS, WEEKDAYS_SHORT };
+    module.exports = { CCH_HOLIDAYS, DateUtils, ScheduleRules, ScheduleGenerator, WEEKDAYS, WEEKDAYS_SHORT };
 }

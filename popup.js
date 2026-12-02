@@ -31,6 +31,9 @@ class PopupController {
         // 統一日曆容器
         this.unifiedCalendar = document.getElementById('unifiedCalendar');
         
+        // 公休日提醒
+        this.holidayNotice = document.getElementById('holidayNotice');
+
         // 延長工時顯示
         this.totalOvertimeHours = document.getElementById('totalOvertimeHours');
         
@@ -318,6 +321,40 @@ class PopupController {
         
         // 渲染統一日曆
         this.renderUnifiedCalendar();
+
+        // 更新公休日提醒
+        this.renderHolidayNotice();
+    }
+
+    // 若本月有彰基公休日（週一～週六），提醒使用者標記請假或值班
+    renderHolidayNotice() {
+        const holidays = DateUtils.getWorkdayHolidaysInMonth(this.currentYear, this.currentMonth);
+        const notice = this.holidayNotice;
+        notice.innerHTML = '';
+
+        if (holidays.length === 0) {
+            notice.style.display = 'none';
+            return;
+        }
+
+        const title = document.createElement('div');
+        title.className = 'holiday-notice-title';
+        title.textContent = `本月有 ${holidays.length} 天彰基公休日`;
+        notice.appendChild(title);
+
+        const list = document.createElement('div');
+        list.className = 'holiday-notice-list';
+        list.textContent = holidays
+            .map(({ date, dayOfWeek, name }) => `${this.currentMonth + 1}/${date}(${WEEKDAYS_SHORT[dayOfWeek]}) ${name}`)
+            .join('、');
+        notice.appendChild(list);
+
+        const hint = document.createElement('div');
+        hint.className = 'holiday-notice-hint';
+        hint.textContent = '系統不會自動跳過公休日，請在左側標記為「請假」；若當天值班請標記「值班」。';
+        notice.appendChild(hint);
+
+        notice.style.display = 'block';
     }
     
     switchMode(mode) {
@@ -380,8 +417,11 @@ class PopupController {
                 const isFuture = this.isFutureDate(dayInfo.year, dayInfo.month, dayInfo.date);
                 const dayOfWeek = DateUtils.getDayOfWeek(dayInfo.year, dayInfo.month, dayInfo.date);
                 
+                const holidayName = DateUtils.getHolidayName(dayInfo.year, dayInfo.month, dayInfo.date);
+
                 if (isWeekend) dayCell.classList.add('weekend');
                 if (isToday) dayCell.classList.add('today');
+                if (holidayName) dayCell.classList.add('holiday');
                 
                 // 檢查是否為今天或未來日期
                 if (isToday || isFuture) {
@@ -401,6 +441,9 @@ class PopupController {
                             // 週末不能選加班
                             canSelect = false;
                             disableReason = '週末不可選擇加班';
+                        } else if (holidayName) {
+                            canSelect = false;
+                            disableReason = '公休日不可選擇加班';
                         } else {
                             // 檢查是否為值班隔天
                             const yesterday = new Date(dayInfo.year, dayInfo.month, dayInfo.date - 1);
@@ -418,7 +461,7 @@ class PopupController {
                     } else {
                         // 重置樣式（當模式切換時）
                         dayCell.classList.remove('disabled-for-overtime');
-                        dayCell.title = '';
+                        dayCell.title = holidayName ? `彰基公休：${holidayName}` : '';
                     }
                     
                     // 顯示選中狀態
@@ -485,8 +528,8 @@ class PopupController {
             const [year, month, day] = dateStr.split('/').map(Number);
             const dayOfWeek = DateUtils.getDayOfWeek(year, month - 1, day);
             
-            if (dayOfWeek === 0 || dayOfWeek === 6) {
-                // 週末不能選擇加班
+            if (dayOfWeek === 0 || dayOfWeek === 6 || DateUtils.isHoliday(year, month - 1, day)) {
+                // 週末與公休日不能選擇加班
                 return;
             }
             
