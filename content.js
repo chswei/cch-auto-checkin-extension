@@ -88,7 +88,7 @@ class AutoPunchInHandler {
     setupMessageListener() {
         chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
             if (message.type === 'START_AUTOFILL') {
-                this.startAutofill(message.data);
+                this.startAutofill(message.data, message.workMonth);
                 sendResponse({ status: 'started' });
             } else if (message.type === 'START_REMOVE_RECORDS') {
                 this.startRemoveRecords(message.data);
@@ -364,19 +364,25 @@ class AutoPunchInHandler {
         }
     }
     
-    async startAutofill(workDaysData) {
+    async startAutofill(workDaysData, workMonth) {
         if (this.isRunning) {
             // 已經在執行中
             return;
         }
-        
+
         this.isRunning = true;
         this.userStopped = false;
         this.currentIndex = 0;
         this.workDays = workDaysData;
         this.currentMode = 'autofill';
-        
+
         try {
+            // 網頁工作月與擴充功能所選月份不同時，先自動切換
+            if (workMonth) {
+                await this.ensureWorkMonth(workMonth.year, workMonth.month);
+                if (!this.checkRunning()) return;
+            }
+
             for (let i = 0; i < this.workDays.length && this.checkRunning(); i++) {
                 this.currentIndex = i;
                 const workDay = this.workDays[i];
@@ -473,6 +479,177 @@ class AutoPunchInHandler {
             }
         }
         return null;
+    }
+
+    // ===== 工作月切換 =====
+
+    formatWorkMonth(year, month) {
+        return `${year}/${String(month + 1).padStart(2, '0')}`;
+    }
+
+    // 找到頁面上方「工作月」輸入框（排除對話框中的輸入框）
+    findWorkMonthInput() {
+        const isOutsideDialog = (el) => !el.closest('[role="dialog"], mat-dialog-container');
+
+        const direct = Array.from(document.querySelectorAll('input[aria-label="工作月"], input[placeholder="工作月"]'))
+            .find(isOutsideDialog);
+        if (direct) return direct;
+
+        const label = Array.from(document.querySelectorAll('div, span, label'))
+            .find(el => el.children.length === 0 &&
+                        el.textContent.trim().replace(/[：:]$/, '') === '工作月' &&
+                        isOutsideDialog(el));
+        if (!label) return null;
+
+        let node = label;
+        for (let depth = 0; node && depth < 4; depth++, node = node.parentElement) {
+            const input = Array.from(node.querySelectorAll('input'))
+                .find(el => label.compareDocumentPosition(el) & Node.DOCUMENT_POSITION_FOLLOWING);
+            if (input) return input;
+        }
+        return null;
+    }
+
+    // 表格中的日期（MM/DD）是否全部屬於目標月份
+    tableShowsMonth(month) {
+        const months = Array.from(document.querySelectorAll('mat-row'))
+            .map(row => {
+                const cell = row.querySelectorAll('mat-cell')[1];
+                const match = cell && cell.textContent.trim().match(/^(\d{2})\/(\d{2})$/);
+                return match ? parseInt(match[1], 10) : null;
+            })
+            .filter(m => m !== null);
+        return months.length > 0 && months.every(m => m === month + 1);
+    }
+
+    isWorkMonthReady(year, month) {
+        const input = this.findWorkMonthInput();
+        return !!input && input.value.trim() === this.formatWorkMonth(year, month) && this.tableShowsMonth(month);
+    }
+
+    async ensureWorkMonth(year, month) {
+        const target = this.formatWorkMonth(year, month);
+        let input = this.findWorkMonthInput();
+        if (!input) {
+            throw new Error('找不到網頁上的「工作月」欄位，請確認位於打卡補登作業頁面');
+        }
+
+        // 已是目標月份：等表格載入完成即可
+        if (input.value.trim() === target) {
+            if (await this.waitForCondition(() => this.tableShowsMonth(month), 5000, 50)) return;
+        }
+
+        const current = input.value.trim();
+        this.logMessage(`網頁工作月為 ${current}，自動切換工作月至 ${target}...`, 'info');
+
+        // 方法一：透過日曆選擇器點選月份（與手動操作相同）
+        try {
+            await this.selectWorkMonthViaCalendar(input, year, month);
+        } catch (error) {
+            this.closeDatepicker();
+        }
+        if (!this.checkRunning()) return;
+
+        let ready = await this.waitForCondition(() => this.isWorkMonthReady(year, month), 8000, 50);
+
+        // 方法二：直接輸入值並觸發事件
+        if (!ready && this.checkRunning()) {
+            this.closeDatepicker();
+            input = this.findWorkMonthInput() || input;
+            const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set;
+            input.focus();
+            setter.call(input, target);
+            input.dispatchEvent(new Event('input', { bubbles: true }));
+            input.dispatchEvent(new Event('change', { bubbles: true }));
+            input.dispatchEvent(new Event('blur', { bubbles: true }));
+            input.blur();
+            ready = await this.waitForCondition(() => this.isWorkMonthReady(year, month), 8000, 50);
+        }
+
+        if (!this.checkRunning()) return;
+        if (!ready) {
+            throw new Error(`無法自動將工作月切換至 ${target}，請手動切換後再按開始`);
+        }
+
+        this.logMessage(`已切換工作月至 ${target}`, 'info');
+    }
+
+    async selectWorkMonthViaCalendar(input, year, month) {
+        // 找到工作月旁的日曆按鈕
+        let toggle = null;
+        let node = input.parentElement;
+        for (let depth = 0; node && !toggle && depth < 6; depth++, node = node.parentElement) {
+            toggle = node.querySelector('mat-datepicker-toggle button, button[aria-label="Open calendar"]');
+        }
+        if (!toggle) throw new Error('找不到工作月日曆按鈕');
+
+        toggle.click();
+
+        const isCalendarIdle = () => {
+            const content = document.querySelector('mat-datepicker-content');
+            return content !== null &&
+                   document.querySelector('.mat-calendar-body') !== null &&
+                   !content.classList.contains('ng-animating') &&
+                   content.getAnimations({ subtree: true }).length === 0;
+        };
+        if (!await this.waitForCondition(isCalendarIdle, 3000, 20)) {
+            throw new Error('工作月日曆未開啟');
+        }
+
+        const cellsOf = (view) => Array.from(document.querySelectorAll(`${view} .mat-calendar-body-cell`));
+        const clickCell = (cell) => {
+            if (!cell || cell.classList.contains('mat-calendar-body-disabled') || cell.getAttribute('aria-disabled') === 'true') {
+                throw new Error('目標月份無法選取');
+            }
+            cell.click();
+        };
+        const yearText = String(year);
+        let monthPicked = false;
+
+        // 依目前日曆檢視逐步點選：多年檢視 → 選年；年檢視 → 選月；日檢視 → 選 1 號
+        for (let step = 0; step < 10 && this.checkRunning(); step++) {
+            if (!document.querySelector('mat-calendar')) return; // 日曆已關閉 = 選取完成
+
+            if (document.querySelector('mat-multi-year-view')) {
+                const cells = cellsOf('mat-multi-year-view');
+                const yearCell = cells.find(cell => cell.textContent.trim() === yearText);
+                if (yearCell) {
+                    clickCell(yearCell);
+                } else {
+                    const firstYear = parseInt(cells[0]?.textContent.trim(), 10);
+                    const btn = document.querySelector(year < firstYear ? 'button.mat-calendar-previous-button' : 'button.mat-calendar-next-button');
+                    if (!btn) throw new Error('無法切換年份');
+                    btn.click();
+                }
+            } else if (document.querySelector('mat-year-view')) {
+                const periodText = document.querySelector('.mat-calendar-period-button')?.textContent || '';
+                if (!periodText.includes(yearText)) {
+                    document.querySelector('.mat-calendar-period-button')?.click();
+                } else {
+                    const cells = cellsOf('mat-year-view');
+                    if (cells.length !== 12) throw new Error('月份選項數量異常');
+                    clickCell(cells[month]);
+                    monthPicked = true;
+                    // 等待日曆關閉（月份選擇器）或進入日檢視，避免重複點擊
+                    await this.waitForCondition(() => !document.querySelector('mat-calendar') ||
+                                                      document.querySelector('mat-month-view') !== null, 1500, 20);
+                }
+            } else if (document.querySelector('mat-month-view')) {
+                if (monthPicked) {
+                    const firstDay = cellsOf('mat-month-view').find(cell => cell.textContent.trim() === '1');
+                    clickCell(firstDay);
+                } else {
+                    // 從日檢視跳到多年檢視重新選年、月
+                    document.querySelector('.mat-calendar-period-button')?.click();
+                }
+            }
+
+            await this.sleep(150);
+        }
+
+        if (document.querySelector('mat-calendar')) {
+            throw new Error('工作月日曆未正常關閉');
+        }
     }
 
     getRowText(date) {

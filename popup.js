@@ -95,11 +95,41 @@ class PopupController {
         await this.clearAllState();
         await this.loadState();
         await this.loadExecutionProgress();
+        await this.syncMonthWithPage();
         this.renderCalendar();
         this.updateButtonState();
         this.checkCurrentPage();
     }
     
+    // 讀取網頁上「工作月」欄位，讓日曆直接顯示該月份
+    async syncMonthWithPage() {
+        if (this.isExecuting) return;
+
+        try {
+            const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+            if (!tab || !tab.url || !tab.url.includes('dpt.cch.org.tw/EIP')) return;
+
+            const [injection] = await chrome.scripting.executeScript({
+                target: { tabId: tab.id },
+                func: detectPageWorkMonth
+            });
+            const workMonth = injection && injection.result;
+            if (!workMonth) return;
+
+            if (workMonth.year !== this.currentYear || workMonth.month !== this.currentMonth) {
+                this.currentYear = workMonth.year;
+                this.currentMonth = workMonth.month;
+                this.onCallDays.clear();
+                this.leaveDays.clear();
+                this.overtimeDays.clear();
+                await this.saveState();
+            }
+        } catch (error) {
+            // 偵測失敗時維持原本月份
+            console.error('偵測工作月失敗:', error);
+        }
+    }
+
     // 儲存當前狀態
     async saveState() {
         const state = {
@@ -239,7 +269,8 @@ class PopupController {
             '用戶停止執行',
             '錯誤:',
             '自動打卡完成！',
-            '號時發生錯誤' // 為了匹配重試訊息
+            '號時發生錯誤', // 為了匹配重試訊息
+            '工作月'
         ];
         
         // 檢查訊息是否包含重要關鍵詞
@@ -655,7 +686,8 @@ class PopupController {
             // 直接透過postMessage發送給content script
             await chrome.tabs.sendMessage(tab.id, {
                 type: 'START_AUTOFILL',
-                data: workDays
+                data: workDays,
+                workMonth: { year: this.currentYear, month: this.currentMonth }
             });
             
             
@@ -810,6 +842,40 @@ class PopupController {
         targetDate.setHours(0, 0, 0, 0);
         return targetDate >= today; // 今天或未來的日期都返回 true
     }
+}
+
+// 在目標網頁中執行：讀取「打卡補登調整」頁的「工作月」(格式 YYYY/MM)
+// 此函式會被序列化注入頁面，不可引用外部變數
+function detectPageWorkMonth() {
+    const parse = (text) => {
+        const match = (text || '').trim().match(/^(\d{4})\s*[\/\-年]\s*(\d{1,2})\s*月?$/);
+        if (!match) return null;
+        const year = Number(match[1]);
+        const month = Number(match[2]);
+        if (month < 1 || month > 12) return null;
+        return { year, month: month - 1 };
+    };
+
+    // 1. 找到「工作月」標籤，取其後方最近的輸入框
+    const label = Array.from(document.querySelectorAll('div, span, label'))
+        .find(el => el.children.length === 0 && el.textContent.trim().replace(/[：:]$/, '') === '工作月');
+    if (label) {
+        let node = label;
+        for (let depth = 0; node && depth < 4; depth++, node = node.parentElement) {
+            const inputs = Array.from(node.querySelectorAll('input'))
+                .filter(input => label.compareDocumentPosition(input) & Node.DOCUMENT_POSITION_FOLLOWING);
+            for (const input of inputs) {
+                const result = parse(input.value);
+                if (result) return result;
+            }
+        }
+    }
+
+    // 2. 退而求其次：頁面上唯一一個值為 YYYY/MM 的輸入框
+    const candidates = Array.from(document.querySelectorAll('input'))
+        .map(input => parse(input.value))
+        .filter(Boolean);
+    return candidates.length === 1 ? candidates[0] : null;
 }
 
 // 初始化彈出視窗
