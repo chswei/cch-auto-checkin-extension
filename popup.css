@@ -39,6 +39,7 @@ body {
 
 /* 標題區 */
 header {
+    position: relative;
     background: #4CAF50;
     color: white;
     padding: 16px 20px;
@@ -53,6 +54,31 @@ header h1 {
 .subtitle {
     font-size: 12px;
     opacity: 0.9;
+}
+
+.login-link {
+    position: absolute;
+    right: 16px;
+    top: 50%;
+    transform: translateY(-50%);
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 6px 12px;
+    background: rgba(255, 255, 255, 0.18);
+    border: 1px solid rgba(255, 255, 255, 0.55);
+    border-radius: 6px;
+    color: white;
+    font-size: 12px;
+    font-weight: bold;
+    text-decoration: none;
+    transition: background-color 0.2s, border-color 0.2s;
+    white-space: nowrap;
+}
+
+.login-link:hover {
+    background: rgba(255, 255, 255, 0.3);
+    border-color: white;
 }
 
 /* 主要內容：2×2 grid
